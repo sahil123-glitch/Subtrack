@@ -4,8 +4,8 @@
 
 Built with the **MERN stack** (MongoDB, Express.js, React, Node.js).
 
-> **Live demo:** _add link after deploying_ · **Demo video:** _add link_
-> **Demo login** (after `npm run seed`): `demo@subtrack.dev` / `Demo@1234`
+> **Live demo:** https://subtrack-4efy.onrender.com (free hosting, so the first visit can take up to a minute to wake up)
+> **Demo login:** `demo@subtrack.dev` / `Demo@1234`
 
 ---
 
@@ -85,7 +85,7 @@ subtrack/
 │   │   ├── server.js         # connect to MongoDB, listen, graceful shutdown
 │   │   ├── config/           # env.js (validated env, fail fast), db.js
 │   │   ├── routes/ controllers/ services/ models/ validators/
-│   │   ├── middleware/       # auth, validate, originCheck, errorHandler, notFound
+│   │   ├── middleware/       # auth, validate, originCheck, serveClient, errorHandler, notFound
 │   │   └── utils/            # ApiError, asyncHandler, authCookie, billing (date math)
 │   ├── scripts/seed.js       # demo data
 │   └── tests/                # Jest + Supertest + in-memory MongoDB
@@ -93,7 +93,7 @@ subtrack/
 │   └── src/
 │       ├── api/ context/ hooks/ components/ pages/ utils/
 │       └── test/             # test setup + render helper
-├── docs/CODE0_USAGE.md       # how Code0 was used
+├── docs/                     # CODE0_USAGE.md (how Code0 was used), screenshots
 ├── docker-compose.yml        # local MongoDB
 └── .github/workflows/ci.yml  # lint + test + build on every push / PR
 ```
@@ -167,7 +167,7 @@ npm --prefix server run seed
 
 | Client variable (`client/.env`) | Purpose |
 |---|---|
-| `VITE_API_URL` | Leave empty locally (Vite proxies `/api`). In production, the API's URL. |
+| `VITE_API_URL` | Leave empty locally (Vite proxies `/api`). Also leave empty in production when Express serves the client. Set it to the API's URL only if the frontend is hosted separately. |
 
 ## Running the application
 
@@ -184,8 +184,8 @@ Open http://localhost:5173 and register, or log in with the demo account.
 ### Tests and checks
 
 ```bash
-npm --prefix server test            # 107 API + unit tests (in-memory MongoDB, no Docker needed)
-npm --prefix client test -- --run   # 44 component + unit tests
+npm --prefix server test            # 112 API + unit tests (in-memory MongoDB, no Docker needed)
+npm --prefix client test            # 44 component + unit tests
 npm --prefix server run lint
 npm --prefix client run lint
 npm --prefix client run build
@@ -205,26 +205,29 @@ The same checks run in **GitHub Actions** on every push and pull request (`.gith
 
 ## Screenshots
 
-> _Add after running the app with demo data, e.g. save as `docs/screenshots/*.png`:_
+Taken from the live site.
 
 | Dashboard | Subscriptions | Add / edit |
 |---|---|---|
-| `docs/screenshots/dashboard.png` | `docs/screenshots/subscriptions.png` | `docs/screenshots/form.png` |
+| ![Dashboard](docs/screenshots/dashboard.png) | ![Subscriptions list](docs/screenshots/subscriptions.png) | ![Edit form](docs/screenshots/form.png) |
 
 | Login | Validation errors | Empty state |
 |---|---|---|
-| `docs/screenshots/login.png` | `docs/screenshots/validation.png` | `docs/screenshots/empty.png` |
+| ![Login page](docs/screenshots/login.png) | ![Form validation errors](docs/screenshots/validation.png) | ![Empty dashboard](docs/screenshots/empty.png) |
 
 ## Deployment
 
-The code doesn't depend on any particular host: every difference between environments is an environment variable.
+The live demo runs as **one Render web service** with a free **MongoDB Atlas** cluster. In production Express serves the built React app as well as the API, so both share one origin. This keeps the login cookie first-party: Safari and private windows block cookies from a separate API domain.
 
-1. **Database:** create a free MongoDB Atlas cluster, add a database user, allow your API host's IP (or `0.0.0.0/0`), and copy the connection string.
-2. **API** (e.g. Render / Railway web service): root `server`, build `npm ci`, start `npm start`. Set `NODE_ENV=production`, `MONGODB_URI`, a new random `JWT_SECRET`, and `CLIENT_ORIGIN=https://<your-frontend-domain>`. Health check: `/api/health`.
-3. **Frontend** (e.g. Vercel / Netlify / Render static site): root `client`, build `npm run build`, output `dist`. Set `VITE_API_URL=https://<your-api-domain>`. Refreshing a page like `/subscriptions` works thanks to `client/vercel.json` and `client/public/_redirects`.
-4. Optional: seed demo data against Atlas from your machine with `MONGODB_URI=<atlas-uri> npm --prefix server run seed`. Seeding refuses to run with `NODE_ENV=production` unless you pass `--force`.
+1. **Database:** create a free Atlas cluster and a database user with `readWrite` on the `subtrack` database only. Allow your host's IP (or `0.0.0.0/0` if it has no fixed IP) and copy the connection string.
+2. **Web service** (Render, Node runtime, root directory left empty):
+   - Build: `npm ci --prefix server --omit=dev && npm ci --prefix client --include=dev && npm run build --prefix client`
+   - Start: `CLIENT_ORIGIN=$RENDER_EXTERNAL_URL npm start --prefix server`
+   - Environment: `NODE_ENV=production`, `NODE_VERSION=22`, `MONGODB_URI`, and a new random `JWT_SECRET`. Leave `VITE_API_URL` unset.
+   - Health check: `/api/health`
+3. **Demo data (optional):** from your machine, run `MONGODB_URI=<atlas-uri> npm --prefix server run seed`. This resets only the demo account.
 
-Both sites must use **HTTPS**, because browsers only accept `SameSite=None` cookies over HTTPS.
+Hosting the frontend separately (Vercel, Netlify) also works: set `VITE_API_URL` to the API's URL and `CLIENT_ORIGIN` to the frontend's. Both must use HTTPS, and browsers that block third-party cookies won't stay logged in.
 
 ## Bugs found and fixed
 
@@ -246,7 +249,8 @@ Both sites must use **HTTPS**, because browsers only accept `SameSite=None` cook
 - **Reminders are in-app only:** no email notifications or scheduled jobs.
 - **Sessions:** a single 7-day JWT, with no refresh tokens and no server-side revocation. There is no account editing or deletion yet.
 - **No shared team workspaces:** "owner" is a free-text label.
-- **Hosting:** free-tier hosts may take several seconds to wake the API on the first request.
+- **Hosting:** the free tier sleeps when idle, so the first request can take up to a minute.
+- **Shared demo account:** anyone can edit its data, so it may not match the screenshots.
 
 ## AI development experience: how I used Code0
 
