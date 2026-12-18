@@ -85,6 +85,16 @@ describe('GET /api/stats/summary', () => {
     expect(res.body.overdue.map((s) => [s.name, s.daysUntil])).toEqual([['Overdue', -3]]);
   });
 
+  it('rounds only at the end, so a yearly 1000 gives a yearly total of exactly 1000', async () => {
+    const { agent } = await registerAndLogin();
+    await add(agent, { cost: 1000, billingCycle: 'yearly' });
+
+    const res = await agent.get('/api/stats/summary');
+
+    expect(res.body.monthlyTotal).toBe(83.33);
+    expect(res.body.yearlyTotal).toBe(1000);
+  });
+
   it("only counts the current user's data", async () => {
     const alice = await registerAndLogin();
     const bob = await registerAndLogin();
@@ -93,5 +103,31 @@ describe('GET /api/stats/summary', () => {
     const summary = await getSummary(bob.user.id);
     expect(summary.monthlyTotal).toBe(0);
     expect(summary.counts.total).toBe(0);
+  });
+});
+
+// "Today" is pinned here, so these can't flake when a run crosses UTC midnight.
+describe('getSummary window boundaries', () => {
+  const now = new Date('2027-03-10T18:45:00.000Z'); // late in the day: must count from midnight
+
+  it('includes day 0 and day 30, excludes day 31, and counts day 7 as this week', async () => {
+    const { agent, user } = await registerAndLogin();
+    await add(agent, { name: 'Yesterday', nextRenewalDate: '2027-03-09' });
+    await add(agent, { name: 'Today', nextRenewalDate: '2027-03-10' });
+    await add(agent, { name: 'Day 7', nextRenewalDate: '2027-03-17' });
+    await add(agent, { name: 'Day 8', nextRenewalDate: '2027-03-18' });
+    await add(agent, { name: 'Day 30', nextRenewalDate: '2027-04-09' });
+    await add(agent, { name: 'Day 31', nextRenewalDate: '2027-04-10' });
+
+    const summary = await getSummary(user.id, now);
+
+    expect(summary.upcomingRenewals.map((s) => [s.name, s.daysUntil])).toEqual([
+      ['Today', 0],
+      ['Day 7', 7],
+      ['Day 8', 8],
+      ['Day 30', 30],
+    ]);
+    expect(summary.dueThisWeek).toBe(2);
+    expect(summary.overdue.map((s) => [s.name, s.daysUntil])).toEqual([['Yesterday', -1]]);
   });
 });

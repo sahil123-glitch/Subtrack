@@ -75,7 +75,8 @@ async function getSummary(userId, now = new Date()) {
     monthlyTotal: round2(row.monthlyTotal),
     count: row.count,
   }));
-  const monthlyTotal = round2(byCategoryRaw.reduce((sum, row) => sum + row.monthlyTotal, 0));
+  // Round only at the end: 1000/yearly must give yearlyTotal 1000, not round(83.33) * 12 = 999.96.
+  const rawMonthlyTotal = byCategoryRaw.reduce((sum, row) => sum + row.monthlyTotal, 0);
 
   const counts = Object.fromEntries(STATUSES.map((status) => [status, 0]));
   for (const row of statusCountsRaw) counts[row._id] = row.count;
@@ -88,8 +89,8 @@ async function getSummary(userId, now = new Date()) {
   const upcomingRenewals = upcoming.map(withDaysUntil);
 
   return {
-    monthlyTotal,
-    yearlyTotal: round2(monthlyTotal * 12),
+    monthlyTotal: round2(rawMonthlyTotal),
+    yearlyTotal: round2(rawMonthlyTotal * 12),
     counts,
     byCategory,
     upcomingRenewals,

@@ -45,6 +45,25 @@ describe('POST /api/auth/register', () => {
   });
 });
 
+describe('password length is measured in bytes (bcrypt uses only the first 72)', () => {
+  it('rejects a password over 72 UTF-8 bytes even if it is under 72 characters', async () => {
+    const res = await request(app)
+      .post('/api/auth/register')
+      .send({ ...valid, password: 'é'.repeat(40) }); // 40 characters, 80 bytes
+
+    expect(res.status).toBe(400);
+    expect(res.body.error.details).toEqual([{ field: 'password', message: 'Password is too long' }]);
+  });
+
+  it('accepts a password of exactly 72 bytes', async () => {
+    const res = await request(app)
+      .post('/api/auth/register')
+      .send({ ...valid, password: 'a'.repeat(72) });
+
+    expect(res.status).toBe(201);
+  });
+});
+
 describe('POST /api/auth/login', () => {
   beforeEach(async () => {
     await request(app).post('/api/auth/register').send(valid);

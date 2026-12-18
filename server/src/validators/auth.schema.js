@@ -7,11 +7,12 @@ const registerSchema = {
   body: z.object({
     name: z.string().trim().min(1, 'Name is required').max(80, 'Name is too long'),
     email,
-    // bcrypt only uses the first 72 bytes, so longer passwords are rejected rather than truncated.
+    // bcrypt only uses the first 72 *bytes*, so longer passwords are rejected rather than
+    // silently truncated. Bytes, not characters: "é" is 2 bytes in UTF-8.
     password: z
       .string()
       .min(8, 'Password must be at least 8 characters')
-      .max(72, 'Password must be at most 72 characters'),
+      .refine((value) => Buffer.byteLength(value, 'utf8') <= 72, 'Password is too long'),
     currency: z.enum(CURRENCIES).optional(),
   }),
 };

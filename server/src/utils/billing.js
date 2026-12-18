@@ -3,9 +3,11 @@
 const MONTHS_PER_CYCLE = { monthly: 1, quarterly: 3, yearly: 12 };
 
 function monthsIn(cycle) {
-  const months = MONTHS_PER_CYCLE[cycle];
-  if (!months) throw new Error(`Unknown billing cycle: ${cycle}`);
-  return months;
+  // hasOwn, not a plain lookup: MONTHS_PER_CYCLE['toString'] would otherwise be "found".
+  if (!Object.hasOwn(MONTHS_PER_CYCLE, cycle)) {
+    throw new Error(`Unknown billing cycle: ${cycle}`);
+  }
+  return MONTHS_PER_CYCLE[cycle];
 }
 
 /** What a subscription costs per month, e.g. 1200/yearly -> 100. */

@@ -173,3 +173,137 @@ describe('POST /api/subscriptions/:id/renew', () => {
     expect(res.status).toBe(409);
   });
 });
+
+describe('subscription validation and edge cases', () => {
+  async function create(agent, overrides = {}) {
+    const res = await agent.post('/api/subscriptions').send({ ...netflix, ...overrides });
+    return res.body.subscription.id;
+  }
+
+  it('fills defaults for a minimal subscription', async () => {
+    const { agent } = await registerAndLogin();
+    const res = await agent.post('/api/subscriptions').send({
+      name: 'Minimal',
+      cost: 0,
+      billingCycle: 'yearly',
+      nextRenewalDate: '2027-06-01',
+    });
+
+    expect(res.status).toBe(201);
+    expect(res.body.subscription).toMatchObject({
+      category: 'Other',
+      status: 'active',
+      provider: '',
+      owner: '',
+      notes: '',
+      url: '',
+    });
+  });
+
+  it.each(['javascript:alert(document.domain)', 'ftp://files.example.com', 'not a url'])(
+    'rejects the url %p (only http/https links are stored)',
+    async (url) => {
+      const { agent } = await registerAndLogin();
+
+      const res = await agent.post('/api/subscriptions').send({ ...netflix, url });
+
+      expect(res.status).toBe(400);
+      expect(res.body.error.details).toEqual([
+        { field: 'url', message: 'Enter a valid http(s) URL' },
+      ]);
+      expect(await Subscription.countDocuments()).toBe(0);
+    },
+  );
+
+  it('accepts an https url and lets PATCH clear it with ""', async () => {
+    const { agent } = await registerAndLogin();
+    const id = await create(agent, { url: 'https://netflix.com/account' });
+
+    const cleared = await agent.patch(`/api/subscriptions/${id}`).send({ url: '' });
+
+    expect(cleared.status).toBe(200);
+    expect(cleared.body.subscription.url).toBe('');
+  });
+
+  it('validates PATCH bodies and leaves the record unchanged on error', async () => {
+    const { agent } = await registerAndLogin();
+    const id = await create(agent);
+
+    const res = await agent
+      .patch(`/api/subscriptions/${id}`)
+      .send({ cost: -1, status: 'deleted', url: 'javascript:alert(1)' });
+
+    expect(res.status).toBe(400);
+    const fields = res.body.error.details.map((d) => d.field).sort();
+    expect(fields).toEqual(['cost', 'status', 'url']);
+
+    const stored = await Subscription.findById(id);
+    expect(stored.cost).toBe(649);
+    expect(stored.status).toBe('active');
+  });
+
+  it('does not let PATCH move a subscription to another user', async () => {
+    const alice = await registerAndLogin();
+    const bob = await registerAndLogin();
+    const id = await create(alice.agent);
+
+    const res = await alice.agent.patch(`/api/subscriptions/${id}`).send({ user: bob.user.id });
+
+    // `user` is stripped, which leaves an empty update.
+    expect(res.status).toBe(400);
+    const stored = await Subscription.findById(id);
+    expect(stored.user.toString()).toBe(alice.user.id);
+  });
+
+  it('stores a PATCHed date at UTC midnight', async () => {
+    const { agent } = await registerAndLogin();
+    const id = await create(agent);
+
+    const res = await agent.patch(`/api/subscriptions/${id}`).send({ nextRenewalDate: '2027-03-31' });
+
+    expect(res.body.subscription.nextRenewalDate).toBe('2027-03-31T00:00:00.000Z');
+  });
+
+  it('returns 404 for a well-formed id that does not exist', async () => {
+    const { agent } = await registerAndLogin();
+    const missing = '64b7f9f0c2a4b2a1d0e1f2a3';
+
+    expect((await agent.get(`/api/subscriptions/${missing}`)).status).toBe(404);
+    expect((await agent.patch(`/api/subscriptions/${missing}`).send({ cost: 1 })).status).toBe(404);
+    expect((await agent.post(`/api/subscriptions/${missing}/renew`)).status).toBe(404);
+    expect((await agent.delete(`/api/subscriptions/${missing}`)).status).toBe(404);
+  });
+
+  it('returns 404 when deleting the same subscription twice', async () => {
+    const { agent } = await registerAndLogin();
+    const id = await create(agent);
+
+    expect((await agent.delete(`/api/subscriptions/${id}`)).status).toBe(204);
+    expect((await agent.delete(`/api/subscriptions/${id}`)).status).toBe(404);
+  });
+
+  it('searches provider and owner as well as name', async () => {
+    const { agent } = await registerAndLogin();
+    await create(agent, { name: 'Compute', provider: 'Amazon Web Services', owner: 'Ops' });
+    await create(agent, { name: 'Design tool', provider: 'Figma', owner: 'Priya' });
+
+    const byProvider = await agent.get('/api/subscriptions?q=amazon');
+    expect(byProvider.body.data.map((s) => s.name)).toEqual(['Compute']);
+
+    const byOwner = await agent.get('/api/subscriptions?q=priya');
+    expect(byOwner.body.data.map((s) => s.name)).toEqual(['Design tool']);
+  });
+
+  it('returns an empty page past the end and validates limit bounds', async () => {
+    const { agent } = await registerAndLogin();
+    await create(agent);
+
+    const pastEnd = await agent.get('/api/subscriptions?page=5');
+    expect(pastEnd.status).toBe(200);
+    expect(pastEnd.body).toMatchObject({ data: [], total: 1, page: 5, totalPages: 1 });
+
+    expect((await agent.get('/api/subscriptions?limit=0')).status).toBe(400);
+    expect((await agent.get('/api/subscriptions?limit=101')).status).toBe(400);
+    expect((await agent.get('/api/subscriptions?page=0')).status).toBe(400);
+  });
+});

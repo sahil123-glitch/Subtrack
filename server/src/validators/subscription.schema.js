@@ -12,6 +12,17 @@ const dateOnly = z
 
 const optionalText = (max) => z.string().trim().max(max, `Must be at most ${max} characters`);
 
+// Only web links. z.string().url() alone accepts any scheme, including
+// "javascript:alert(1)", which would be stored XSS once rendered as a link.
+function isHttpUrl(value) {
+  try {
+    const { protocol } = new URL(value);
+    return protocol === 'http:' || protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
 const subscriptionFields = {
   name: z.string().trim().min(1, 'Name is required').max(100, 'Name is too long'),
   provider: optionalText(100).optional(),
@@ -25,8 +36,9 @@ const subscriptionFields = {
   status: z.enum(STATUSES).optional(),
   owner: optionalText(80).optional(),
   notes: optionalText(500).optional(),
-  url: z
-    .union([z.literal(''), z.string().trim().url('Enter a valid URL').max(300)])
+  // '' clears the link.
+  url: optionalText(300)
+    .refine((value) => value === '' || isHttpUrl(value), 'Enter a valid http(s) URL')
     .optional(),
 };
 
