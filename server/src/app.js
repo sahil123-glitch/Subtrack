@@ -1,3 +1,5 @@
+const fs = require('fs');
+const path = require('path');
 const express = require('express');
 const helmet = require('helmet');
 const cors = require('cors');
@@ -8,6 +10,9 @@ const apiRoutes = require('./routes');
 const notFound = require('./middleware/notFound');
 const errorHandler = require('./middleware/errorHandler');
 const originCheck = require('./middleware/originCheck');
+const serveClient = require('./middleware/serveClient');
+
+const CLIENT_DIST = path.resolve(__dirname, '../../client/dist');
 
 /**
  * The Express app, without .listen(), so tests can drive it with Supertest
@@ -34,6 +39,11 @@ app.use(express.json({ limit: '10kb' }));
 app.use(cookieParser());
 
 app.use('/api', apiRoutes);
+
+// In development Vite serves the client. In production it is served from here if it was built.
+if (env.isProduction && fs.existsSync(CLIENT_DIST)) {
+  app.use(serveClient(CLIENT_DIST));
+}
 
 app.use(notFound);
 app.use(errorHandler);
