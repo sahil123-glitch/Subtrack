@@ -7,6 +7,7 @@ const env = require('./config/env');
 const apiRoutes = require('./routes');
 const notFound = require('./middleware/notFound');
 const errorHandler = require('./middleware/errorHandler');
+const originCheck = require('./middleware/originCheck');
 
 /**
  * The Express app, without .listen(), so tests can drive it with Supertest
@@ -28,6 +29,7 @@ app.use(
     credentials: true,
   }),
 );
+app.use(originCheck);
 app.use(express.json({ limit: '10kb' }));
 app.use(cookieParser());
 
