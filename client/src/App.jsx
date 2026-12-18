@@ -8,6 +8,8 @@ import Layout from './components/Layout';
 import LoginPage from './pages/LoginPage';
 import RegisterPage from './pages/RegisterPage';
 import NotFoundPage from './pages/NotFoundPage';
+import SubscriptionsPage from './pages/SubscriptionsPage';
+import SubscriptionFormPage from './pages/SubscriptionFormPage';
 
 export default function App() {
   return (
@@ -22,6 +24,9 @@ export default function App() {
           <Route element={<ProtectedRoute />}>
             <Route element={<Layout />}>
               <Route index element={<h1 className="text-2xl font-semibold">Dashboard</h1>} />
+              <Route path="subscriptions" element={<SubscriptionsPage />} />
+              <Route path="subscriptions/new" element={<SubscriptionFormPage />} />
+              <Route path="subscriptions/:id/edit" element={<SubscriptionFormPage />} />
               <Route path="*" element={<NotFoundPage />} />
             </Route>
           </Route>
