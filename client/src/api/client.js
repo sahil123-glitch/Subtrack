@@ -5,8 +5,11 @@ import axios from 'axios';
  * - baseURL: empty in development (Vite proxy), the API origin in production (VITE_API_URL).
  * - withCredentials: send the httpOnly auth cookie with every request.
  */
+// Trailing slashes are stripped so "https://api.example.com/" doesn't become "...com//api".
+const API_ORIGIN = (import.meta.env.VITE_API_URL ?? '').replace(/\/+$/, '');
+
 export const api = axios.create({
-  baseURL: `${import.meta.env.VITE_API_URL ?? ''}/api`,
+  baseURL: `${API_ORIGIN}/api`,
   withCredentials: true,
   timeout: 15000,
 });
